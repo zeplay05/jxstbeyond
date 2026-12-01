@@ -97,6 +97,7 @@ export default function MusicPlayer({
   const iframeRef = useRef(null)
   const hasStartedRef = useRef(false)
   const userPausedRef = useRef(false)
+  const autoMutedRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [title, setTitle] = useState('BACKGROUND AUDIO')
@@ -114,6 +115,7 @@ export default function MusicPlayer({
     if (isPreview || !id) return
     hasStartedRef.current = false
     userPausedRef.current = false
+    autoMutedRef.current = false
     const onMessage = (event) => {
       if (typeof event.data !== 'string') return
       try {
@@ -151,18 +153,33 @@ export default function MusicPlayer({
         // Ignore non-JSON postMessages
       }
     }
+    const fallbackTimer = setTimeout(() => {
+      if (!hasStartedRef.current && !userPausedRef.current) {
+        autoMutedRef.current = true
+        sendCommand('mute')
+        sendCommand('seekTo', [0, true])
+        sendCommand('playVideo')
+      }
+    }, 900)
     const unlockAutoplay = () => {
-      if (hasStartedRef.current || userPausedRef.current) return
-      sendCommand('setVolume', [muted ? 0 : volume])
-      sendCommand('playVideo')
+      if (userPausedRef.current) return
+      if (autoMutedRef.current || !hasStartedRef.current) {
+        autoMutedRef.current = false
+        sendCommand('unMute')
+        sendCommand('setVolume', [muted ? 0 : volume])
+        sendCommand('playVideo')
+      }
     }
     window.addEventListener('message', onMessage)
     window.addEventListener('pointerdown', unlockAutoplay, { passive: true })
+    window.addEventListener('click', unlockAutoplay, { passive: true })
     window.addEventListener('keydown', unlockAutoplay, { passive: true })
     window.addEventListener('touchstart', unlockAutoplay, { passive: true })
     return () => {
+      clearTimeout(fallbackTimer)
       window.removeEventListener('message', onMessage)
       window.removeEventListener('pointerdown', unlockAutoplay)
+      window.removeEventListener('click', unlockAutoplay)
       window.removeEventListener('keydown', unlockAutoplay)
       window.removeEventListener('touchstart', unlockAutoplay)
     }
@@ -252,10 +269,11 @@ export default function MusicPlayer({
   const theme = getPlayerLayoutTheme(activeLayout)
 
   const shouldAutoplay = music?.autoplay !== false
+  const originParam = typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : ''
   const embedSrc = id
     ? `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=${
         shouldAutoplay ? 1 : 0
-      }&loop=1&playlist=${id}&controls=0&start=0`
+      }&loop=1&playlist=${id}&controls=0&start=0&playsinline=1${originParam}`
     : ''
 
   return (
