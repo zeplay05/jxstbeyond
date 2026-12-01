@@ -99,13 +99,24 @@ export default function MusicPlayer({
   const userPausedRef = useRef(false)
   const autoMutedRef = useRef(false)
   const [playing, setPlaying] = useState(false)
+  const [autoMuted, setAutoMuted] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [title, setTitle] = useState('BACKGROUND AUDIO')
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(isPreview ? previewVolume : music?.volume ?? 45)
+  const volumeRef = useRef(volume)
+  const mutedRef = useRef(false)
   const [muted, setMuted] = useState(false)
   const [showVol, setShowVol] = useState(false)
+
+  useEffect(() => {
+    volumeRef.current = volume
+  }, [volume])
+
+  useEffect(() => {
+    mutedRef.current = muted
+  }, [muted])
 
   const activeUrl = isPreview ? previewUrl : music?.url
   const activeLayout = isPreview ? previewLayout : music?.layout || 'STANDARD'
@@ -156,6 +167,7 @@ export default function MusicPlayer({
     const fallbackTimer = setTimeout(() => {
       if (!hasStartedRef.current && !userPausedRef.current) {
         autoMutedRef.current = true
+        setAutoMuted(true)
         sendCommand('mute')
         sendCommand('seekTo', [0, true])
         sendCommand('playVideo')
@@ -165,8 +177,9 @@ export default function MusicPlayer({
       if (userPausedRef.current) return
       if (autoMutedRef.current || !hasStartedRef.current) {
         autoMutedRef.current = false
+        setAutoMuted(false)
         sendCommand('unMute')
-        sendCommand('setVolume', [muted ? 0 : volume])
+        sendCommand('setVolume', [mutedRef.current ? 0 : volumeRef.current])
         sendCommand('playVideo')
       }
     }
@@ -340,7 +353,7 @@ export default function MusicPlayer({
                   <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#22c55e' }} />
                 </span>
               )}
-              ● {playing ? 'NOW PLAYING' : 'PAUSE PLAYING'}
+              ● {autoMuted ? 'TAP ANYWHERE FOR SOUND' : playing ? 'NOW PLAYING' : 'PAUSE PLAYING'}
             </div>
             {!isPreview && (
               <button
