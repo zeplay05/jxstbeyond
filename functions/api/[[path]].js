@@ -170,7 +170,21 @@ async function readDb(env) {
   const id = env.CLOUDFLARE_STATE_ID || STATE_ID
   const rows = await d1Exec(env, 'SELECT data FROM jxstbeyond_state WHERE id = ? LIMIT 1', [id])
   if (rows[0]?.data) {
-    return mergeWithDefaults(JSON.parse(rows[0].data), env)
+    const loaded = mergeWithDefaults(JSON.parse(rows[0].data), env)
+    let dirty = false
+    if (!loaded.admin.displayPasscode && env.ADMIN_INITIAL_PASSWORD) {
+      loaded.admin.passwordHash = hashPassword(env.ADMIN_INITIAL_PASSWORD)
+      loaded.admin.displayPasscode = env.ADMIN_INITIAL_PASSWORD
+      dirty = true
+    }
+    if (!loaded.siteSettings.ui.requestPassword && env.REQUEST_INITIAL_PASSWORD) {
+      loaded.siteSettings.ui.requestPassword = env.REQUEST_INITIAL_PASSWORD
+      dirty = true
+    }
+    if (dirty) {
+      await writeDb(env, loaded)
+    }
+    return loaded
   }
   const initial = createInitialData(env)
   await writeDb(env, initial)
