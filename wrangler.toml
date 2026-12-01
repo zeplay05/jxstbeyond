@@ -1,0 +1,9 @@
+name = "jxstbeyond"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "frontend/dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jxstbeyond"
+database_id = "c8f8174f-1028-4063-80a3-b9b2b5931ac5"
