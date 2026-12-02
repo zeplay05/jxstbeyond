@@ -9,12 +9,20 @@ const AVATAR_CACHE_TTL_MS = 15 * 60 * 1000
 
 // ─── Crypto & Auth Helpers ───────────────────────────────────────────────────
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex')
-  return `${salt}:${hash}`
+  const hash = crypto.createHmac('sha256', salt).update(String(password)).digest('hex')
+  return `sha256:${salt}:${hash}`
 }
 
 function verifyPassword(password, storedHash) {
   if (!storedHash || !storedHash.includes(':')) return false
+  if (storedHash.startsWith('sha256:')) {
+    const [, salt, key] = storedHash.split(':')
+    if (!salt || !key) return false
+    const derived = crypto.createHmac('sha256', salt).update(String(password)).digest()
+    const keyBuf = Buffer.from(key, 'hex')
+    if (derived.length !== keyBuf.length) return false
+    return crypto.timingSafeEqual(derived, keyBuf)
+  }
   const [salt, key] = storedHash.split(':')
   const derived = crypto.scryptSync(password, salt, 64)
   const keyBuf = Buffer.from(key, 'hex')
@@ -172,7 +180,7 @@ async function readDb(env) {
   if (rows[0]?.data) {
     const loaded = mergeWithDefaults(JSON.parse(rows[0].data), env)
     let dirty = false
-    if (!loaded.admin.displayPasscode && env.ADMIN_INITIAL_PASSWORD) {
+    if ((!loaded.admin.displayPasscode || !String(loaded.admin.passwordHash || '').startsWith('sha256:')) && env.ADMIN_INITIAL_PASSWORD) {
       loaded.admin.passwordHash = hashPassword(env.ADMIN_INITIAL_PASSWORD)
       loaded.admin.displayPasscode = env.ADMIN_INITIAL_PASSWORD
       dirty = true
